@@ -35,11 +35,11 @@ Useful files in the record:
 Example download and loading code (Python): https://gh.hhj520.top/resgroup/hill-of-towie-open-source-analysis
 — includes a yaw "northing" correction, which is useful because SCADA yaw/wind direction can be biased.
 
-### Weather / stability data
+### Weather data (ERA5)
 
 | Dataset | Use | Link |
 |---|---|---|
-| ERA5 hourly data on single levels (Copernicus C3S) | heat flux, friction velocity, temperature, winds → Obukhov length / stability classes | https://cds.climate.copernicus.eu |
+| ERA5 hourly data on single levels (Copernicus C3S) | reference wind direction/speed (10 m, 100 m) for pair selection and SCADA checks; role as model input TBD. The download also holds fluxes, u*, temperature (used for stability, which is outside the current 4-step workflow) | https://cds.climate.copernicus.eu |
 
 ## Download steps
 

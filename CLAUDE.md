@@ -1,8 +1,8 @@
 # CLAUDE.md
 
 ## Project Context
-- **Name and purpose:** PyWES_Project — team term paper for *Python for Wind Energy Systems*, Hochschule Flensburg, WiSe 2026/27. Working title: "Stability-aware wake modelling and wake steering with Python". We measure how atmospheric stability and wind shear change wake losses in open SCADA data, compare one global wake-model setting against one setting per stability class, and simulate wake steering per stability class. It is a course project, not a publication: reusing published methods is fine when cited.
-- **Tech stack:** Python ≥ 3.10, NumPy, Pandas, SciPy, xarray/netCDF4, Matplotlib, FLORIS v4 (main wake model and yaw optimization), cdsapi (ERA5 download). IDE: Spyder. Optional: PyWake, OpenOA, scikit-learn. No database. Full list in `requirements.txt`.
+- **Name and purpose:** PyWES_Project — team term paper for *Python for Wind Energy Systems*, Hochschule Flensburg, WiSe 2026/27. Working title: TBD. We compare analytical wake models against cleaned SCADA data of the Hill of Towie wind farm, using isolated upstream–downstream turbine pairs, and check how the agreement changes with season and time of day. It is a course project, not a publication: reusing published methods is fine when cited.
+- **Tech stack:** Python ≥ 3.10, NumPy, Pandas, SciPy, xarray/netCDF4, Matplotlib, FLORIS v4 (main wake-model library; the wake models themselves are not selected yet), cdsapi (ERA5 download). IDE: Spyder. Optional: PyWake, OpenOA, scikit-learn. No database. Full list in `requirements.txt`.
 - **Repository structure:**
   - `src/pywes/` — reusable project code (installed as package `pywes`); paths in `src/pywes/paths.py`
   - `scripts/` — download and processing scripts
@@ -11,9 +11,13 @@
   - `results/figures/` — final figures for the paper (`draft/` is ignored)
   - `docs/` — notes, course profile, paper drafts
 
-## Model chain (MVP — keep this in focus)
-SCADA + ERA5 → cleaning + stability classes (Obukhov length: stable/neutral/unstable) → observed wake losses per class (turbine pairs, binned by direction and wind speed) → FLORIS with global vs. per-class tuning → comparison plots + error table.
-Extras (only after the MVP works): stability-dependent yaw lookup tables, wind direction uncertainty, forecasting.
+## Workflow (4 steps — keep this in focus)
+1. **Choose suitable time periods** for the wake analysis (criteria and current candidate in `docs/ROADMAP.md` §2).
+2. **Clean and filter the SCADA data** (`src/pywes/scada_cleaning.py`; report removed samples per filter).
+3. **Find turbine pairs:** upstream–downstream pairs with no wake interaction from any other turbine.
+4. **Compare wake models against SCADA:** power per turbine, power per pair, AEP and turbulence intensity (TI); overall, per season and per time of day. Wake models are **not selected yet** (open decision; candidate list in `docs/ROADMAP.md`).
+
+Anything outside these 4 steps (e.g. stability classes, shear classes, wake steering, forecasting) is out of scope unless the team decides otherwise — ask first.
 
 ## Commands (Windows first; run from repo root)
 ```powershell
@@ -48,13 +52,14 @@ python -c "import floris, pywes; print(floris.__version__)"   # quick environmen
 - Starting large downloads or ERA5 requests (time and CDS quota).
 - Committing, pushing, creating branches, or any history rewrite (`rebase`, `reset --hard`, force push).
 - Changing `LICENSE`, `README.md` structure, data attribution in `data/README.md`, or the folder layout.
-- Expanding scope beyond the MVP (new models, ML forecasting, extra wind farms).
+- Expanding scope beyond the 4-step workflow (stability/shear classes, wake steering, ML forecasting, extra wind farms), or fixing the wake-model choice before the team decides.
 - Deleting or overwriting files in `results/figures/` or `docs/`.
 
 ## Physics sanity checks
-- Wakes should be stronger and longer in stable conditions and recover faster in unstable conditions.
-- Wake losses must be ≥ 0 for the downstream turbine in a pair aligned with the wind direction; check sign conventions if not.
-- Wake steering gains are small (typically a few percent) and very sensitive to wind direction error; be suspicious of large gains.
+- Wake losses must be ≥ 0 for the downstream turbine in a pair aligned with the wind direction; check sign conventions and northing if not.
+- Wake loss is largest at the pair's alignment direction and decreases above rated wind speed.
+- Wakes should be stronger at night and in winter (more stable) and recover faster by day and in summer (more unstable); ambient TI should be higher by day.
+- Compare seasons and hours in the same wind-speed bins.
 
 ## Planned later
 - The Spyder installation/setup steps (choosing the `.venv` interpreter, installing `spyder-kernels`) were removed from `README.md` for now. When the project is close to its end (final cleanup before submission), remind Mirza to decide whether to add them back.
@@ -65,5 +70,5 @@ python -c "import floris, pywes; print(floris.__version__)"   # quick environmen
 - Cite sources for methods and data in code comments or `docs/`.
 
 ## Roadmap
-- `docs/ROADMAP.md` holds the plan, current status, verified data facts, sanity checks and decisions. Read it at the start of project work.
+- `docs/ROADMAP.md` holds the 4-step workflow with details and TBD items, current status, verified data facts, sanity checks and decisions. Read it at the start of project work.
 - Claude may update `docs/ROADMAP.md` without asking whenever it is useful (step finished, decision made, new fact or risk). Follow the update rules at the top of that file and tell Mirza in one line what changed.

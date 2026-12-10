@@ -2,26 +2,26 @@
 
 **_Claude Generated Text, might contain wrong information. Will be updated later_**
 
-**Stability-aware wake modelling and wake steering with Python**
+**[Working title — TBD]**
 Term paper for *Python for Wind Energy Systems (PyWES)*, Hochschule Flensburg, WiSe 2026/27.
 
 Team: Mirza Dincer, Alfin Jose, Alan Anil Abraham
 
 ## About
 
-Wind turbine wakes reduce the power of downstream turbines. How strong and how long a wake is depends on the weather:
-in **stable** conditions (calm nights, winter) wakes stay strong for a long distance, while in **unstable** conditions
-(sunny, turbulent days) they recover quickly. Standard engineering wake models usually use one fixed tuning parameter.
+Wind turbine wakes reduce the power of downstream turbines. In this project we compare analytical wake models
+against measured SCADA data of the Hill of Towie wind farm (Scotland).
 
-In this project we:
+Workflow:
 
-1. Measure how wake losses change with atmospheric stability and wind shear in open SCADA data.
-2. Test whether a wake model tuned per stability class predicts better than one global setting.
-3. Simulate whether wake steering (yaw offsets) gives more benefit in some conditions than in others.
-4. *(Optional)* Predict the stability class / expected wake loss a few hours ahead from weather data.
+1. **Choose suitable time periods** for the wake analysis.
+2. **Clean and filter the SCADA data.**
+3. **Find turbine pairs:** upstream–downstream pairs with no wake interaction from any other turbine.
+4. **Compare wake models against SCADA:** power per turbine, power per pair, Annual Energy Production (AEP)
+   and turbulence intensity (TI) — overall, per season and per time of day.
+   The wake models are not selected yet.
 
-**Model chain (MVP):**
-SCADA + ERA5 → cleaning + stability classes → observed wake losses per class → FLORIS (global vs. per-class tuning) → comparison plots + error table.
+Details, open decisions and status: [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
 ## Repository structure
 
@@ -66,7 +66,7 @@ download steps and the required attribution.
 
 ## Main tools
 
-- [FLORIS](https://github.com/NatLabRockies/floris) — engineering wake models and yaw optimization
+- [FLORIS](https://github.com/NatLabRockies/floris) — engineering wake models (model selection TBD)
 - [PyWake](https://topfarm.pages.windenergy.dtu.dk/PyWake/) — optional cross-check of wake models
 - [OpenOA](https://openoa.readthedocs.io) — optional, SCADA-based wake loss analysis
 - NumPy, Pandas, xarray, Matplotlib
