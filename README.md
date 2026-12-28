@@ -2,7 +2,7 @@
 
 **_Claude Generated Text, might contain wrong information. Will be updated later_**
 
-**[Working title — TBD]**
+**Validation of Wake Modelling with SCADA Data: Hill of Towie Case**
 Term paper for *Python for Wind Energy Systems (PyWES)*, Hochschule Flensburg, WiSe 2026/27.
 
 Team: Mirza Dincer, Alfin Jose, Alan Anil Abraham
@@ -18,7 +18,7 @@ Workflow:
 2. **Clean and filter the SCADA data.**
 3. **Find turbine pairs:** upstream–downstream pairs with no wake interaction from any other turbine.
 4. **Compare wake models against SCADA:** power per turbine, power per pair, Annual Energy Production (AEP)
-   and turbulence intensity (TI) — overall, per season and per time of day.
+   and turbulence intensity (TI) — overall, per season (winter, spring, summer, fall) and per hour of day.
    The wake models are not selected yet.
 
 Details, open decisions and status: [`docs/ROADMAP.md`](docs/ROADMAP.md).

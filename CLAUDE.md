@@ -1,7 +1,7 @@
 # CLAUDE.md
 
 ## Project Context
-- **Name and purpose:** PyWES_Project — team term paper for *Python for Wind Energy Systems*, Hochschule Flensburg, WiSe 2026/27. Working title: TBD. We compare analytical wake models against cleaned SCADA data of the Hill of Towie wind farm, using isolated upstream–downstream turbine pairs, and check how the agreement changes with season and time of day. It is a course project, not a publication: reusing published methods is fine when cited.
+- **Name and purpose:** PyWES_Project — team term paper for *Python for Wind Energy Systems*, Hochschule Flensburg, WiSe 2026/27. Working title: "Validation of Wake Modelling with SCADA Data: Hill of Towie Case". We compare analytical wake models against cleaned SCADA data of the Hill of Towie wind farm, using isolated upstream–downstream turbine pairs, and check how the agreement changes with season and time of day. It is a course project, not a publication: reusing published methods is fine when cited.
 - **Tech stack:** Python ≥ 3.10, NumPy, Pandas, SciPy, xarray/netCDF4, Matplotlib, FLORIS v4 (main wake-model library; the wake models themselves are not selected yet), cdsapi (ERA5 download). IDE: Spyder. Optional: PyWake, OpenOA, scikit-learn. No database. Full list in `requirements.txt`.
 - **Repository structure:**
   - `src/pywes/` — reusable project code (installed as package `pywes`); paths in `src/pywes/paths.py`
@@ -15,7 +15,7 @@
 1. **Choose suitable time periods** for the wake analysis (criteria and current candidate in `docs/ROADMAP.md` §2).
 2. **Clean and filter the SCADA data** (`src/pywes/scada_cleaning.py`; report removed samples per filter).
 3. **Find turbine pairs:** upstream–downstream pairs with no wake interaction from any other turbine.
-4. **Compare wake models against SCADA:** power per turbine, power per pair, AEP and turbulence intensity (TI); overall, per season and per time of day. Wake models are **not selected yet** (open decision; candidate list in `docs/ROADMAP.md`).
+4. **Compare wake models against SCADA:** power per turbine, power per pair, AEP and turbulence intensity (TI); overall, per season (winter, spring, summer, fall) and per hour of day. Wake models are **not selected yet** (open decision; candidate list in `docs/ROADMAP.md`).
 
 Anything outside these 4 steps (e.g. stability classes, shear classes, wake steering, forecasting) is out of scope unless the team decides otherwise — ask first.
 

@@ -15,14 +15,13 @@
 > - Update the "Last updated" date and add one line to the change log (§11).
 > - Tell Mirza in one line what was changed.
 >
-> Last updated: 2026-12-10 (file recreated for the new 4-step workflow).
+> Last updated: 2026-12-28 (wake models selected).
 
 ---
 
 ## 1. Goal and workflow
 
-**Working title:** TBD (the old title "Stability-aware wake modelling and wake
-steering with Python" no longer fits the scope).
+**Working title:** "Validation of Wake Modelling with SCADA Data: Hill of Towie Case"
 
 **Big question:** How well do analytical wake models reproduce the wake effects
 measured in the Hill of Towie SCADA data — per turbine, per turbine pair, in AEP
@@ -58,6 +57,10 @@ Criteria from the verified facts (§3):
 - The period must cover **all four seasons and all hours of the day** with enough
   samples, because Step 4 compares seasons and daily cycles.
 
+Decided (2026-12-11):
+- **Seasons:** winter, spring, summer, fall (4 classes).
+- **Daily analysis:** bins by **hour of day**.
+
 Current candidate: **2024-01-01 – 2025-10-28 00:00** (data on disk).
 Optional extra: 2019-10-14 – 2021-09-22 (best pre-2024 period, §3) — needs a
 download and `wd` made optional in the cleaning (ask first).
@@ -65,8 +68,8 @@ download and `wd` made optional in the cleaning (ask first).
 TBD:
 - Final analysis period(s) — team decision.
 - Minimum number of samples per season / per hour-of-day bin.
-- Season definition (meteorological seasons DJF/MAM/JJA/SON or other).
-- Day/night or hour-of-day bins for the daily comparison.
+- Month boundaries of the four seasons (e.g. meteorological DJF/MAM/JJA/SON).
+- Hour of day in UTC (as in the data) or local time (UK: GMT/BST).
 - How to handle the TuneUp step (split the period at 2024-03-14, or exclude the
   9 test turbines from power comparisons).
 
@@ -115,8 +118,24 @@ TBD:
 
 ### Step 4 — Wake models vs SCADA
 
-**Wake models: not selected (open decision).** Candidate list from earlier
-project notes:
+**Wake models: selected (Mirza, 2026-12-28)** — three FLORIS v4 models:
+| Role | FLORIS `velocity_model` | Why |
+|---|---|---|
+| Simple baseline | Jensen + Jiménez (`jensen`) | Top-hat deficit, one parameter (`we`); used in the WES preprint 2026-120 |
+| More advanced, same (Park) family | TurbOPark Gauss (`turboparkgauss`) | Gaussian shape, spread driven by turbulence along the wake (`A`); used in the WES preprint 2026-120 |
+| Different approach | Gauss/GCH (`gauss`) | Self-similar Gaussian, spread = ka·TI + kb; FLORIS default |
+
+Not selected: Empirical Gaussian (ignores ambient TI with default
+`atmospheric_ti_gain` = 0), Cumulative Curl (its multi-wake summation matters
+little for isolated pairs). Code: `analysis/floris/FLORIS_TEST.py` (`WAKE_MODELS`).
+
+Ambient-TI check (T14, 238°, 8 m/s, TI 0.05 → 0.12, FLORIS defaults,
+**placeholder NREL 5 MW turbine** — repeat with SWT-2.3-82): T14 wake loss
+Jensen 0.673 → 0.673, TurbOPark Gauss 0.753 → 0.746, Gauss 0.828 → 0.727.
+With default parameters, Jensen cannot show a season/hour difference through TI;
+tuning `we` per bin (as in WindEurope 2024 poster PO210) is an option — TBD.
+
+Former candidate list (kept for reference):
 - FLORIS v4: Empirical Gaussian (`emgauss`), Gauss/GCH, Cumulative Curl,
   TurbOPark Gauss (`turboparkgauss`), Jensen + Jiménez (naive baseline).
 - PyWake (optional cross-check): Niayifar/Zong Gaussian, TurboGaussian, Fuga,
@@ -133,7 +152,7 @@ Metrics:
 | AEP | method TBD | method TBD |
 | TI | method TBD (see below) | e.g. FLORIS `get_turbine_TIs()` |
 
-Temporal comparisons: **seasonal** and **daily** (hour of day / day vs night).
+Temporal comparisons: **seasonal** (winter, spring, summer, fall) and **daily** (hour of day).
 
 TBD:
 - Which models (and whether PyWake is used at all).
@@ -202,10 +221,10 @@ LiDAR 2428 + 5060, ShutdownDuration.
 - Step 3: pair script tested on T11 → T14 (results not reviewed).
 
 **Next**
-- Step 1: team decides the analysis period(s) and the season / daily bins.
+- Step 1: team decides the final analysis period(s) and the season month boundaries.
 - Step 2: full 2024–2025 re-run of the cleaning (new exclusions + northing).
 - Step 3: define the "no other wake" check and build the pair list.
-- Step 4: select the wake models; define AEP and TI methods.
+- Step 4: define AEP and TI methods; decide default vs tuned wake parameters.
 
 **Existing work outside the 4-step workflow** (kept in the repo, not part of the
 current plan; use only if the team decides so — TBD):
@@ -248,9 +267,9 @@ ERA5 stability (`src/pywes/stability.py`, `scripts/download_era5.py`,
 
 ## 7. Open questions for the team
 - Final analysis period(s); add a pre-2024 period?
-- Season definition, daily bins, minimum samples per bin.
+- Season month boundaries, UTC vs local hour, minimum samples per bin.
 - "No other wake" criterion and final pair list.
-- Which wake models; tune or default parameters; PyWake yes/no.
+- Tune or default wake parameters (e.g. Jensen `we` per season/TI bin); PyWake yes/no.
 - Model input source for wind speed/direction/TI (SCADA, ERA5, LiDAR).
 - AEP method; SCADA TI method.
 - Keep "turbine pairs vs whole farm" and "parametric sensitivity" (from the
@@ -262,6 +281,9 @@ ERA5 stability (`src/pywes/stability.py`, `scripts/download_era5.py`,
 ## 8. Decisions log
 - Dataset: Hill of Towie open data (CC-BY-4.0).
 - Workflow: the 4 steps in §1 (2026-12-10).
+- Working title: "Validation of Wake Modelling with SCADA Data: Hill of Towie Case" (2026-12-11).
+- Temporal bins: 4 seasons (winter, spring, summer, fall); daily analysis by hour of day (2026-12-11).
+- Wake models: Jensen + Jiménez, TurbOPark Gauss, Gauss/GCH in FLORIS v4 (Mirza, 2026-12-28).
 - Main library: FLORIS v4; PyWake only as optional cross-check (earlier decision,
   still valid unless the model selection changes it).
 - Steady-state models for 10-min data; dynamic models (OFF/FLORIDyn) = outlook only.
@@ -308,3 +330,5 @@ ERA5 stability (`src/pywes/stability.py`, `scripts/download_era5.py`,
   cleaning → isolated turbine pairs → wake models vs SCADA). Stability, shear,
   steering and forecasting phases removed; old decisions marked "replaced" in §8;
   wake model selection open.
+- 2026-12-11: Working title set; Step 1 decisions: 4 seasons (winter, spring, summer, fall) and hour-of-day bins.
+- 2026-12-28: Step 4 wake models selected (Jensen + Jiménez, TurbOPark Gauss, Gauss/GCH); ambient-TI check added.
