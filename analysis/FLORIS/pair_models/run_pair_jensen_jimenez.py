@@ -41,9 +41,9 @@ VIZ_WD = {            # wind direction for each pair's top-down view [deg]
 
 MODE = "sweep"        # "sweep": direction x wind-speed grid in each pair's window
                       # "scada": inflow from data/processed/pairs_2025 (ws_A, wd_pair)
-WIND_SPEEDS = np.union1d(np.arange(4.0, 12.0 + 0.5, 1.0), [PLOT_WS])
-                      # sweep wind speeds [m/s]: 4-12 m/s as WS_COUNT in
-                      # analysis/pair_selection.py, plus PLOT_WS
+WIND_SPEEDS = np.union1d(np.arange(4.0, 24.0 + 0.5, 1.0), [PLOT_WS])
+                      # sweep wind speeds [m/s]: 4-24 m/s in 1 m/s steps, plus PLOT_WS
+                      # (covers compare_wake_models.py WS_LIST: 8, 12, 16, 20, 24 m/s)
 WD_STEP = 1.0         # sweep direction step [deg]
 TI = None             # ambient TI [-]; None = value in hot_public.yaml
 
@@ -80,7 +80,7 @@ results = run_all_pairs(
 
 # %% Plot: power loss of the downstream turbine vs wind direction, one figure per pair
 # To plot another wind speed after a sweep, change PLOT_WS and rerun only this
-# cell if the speed is in WIND_SPEEDS (4-12 m/s in 1 m/s steps); otherwise
+# cell if the speed is in WIND_SPEEDS (4-24 m/s in 1 m/s steps); otherwise
 # rerun the whole script.
 loss_figs = plot_wake_loss_vs_direction(
     results, ws=PLOT_WS, label=LABEL, ws_tol=PLOT_WS_TOL,
