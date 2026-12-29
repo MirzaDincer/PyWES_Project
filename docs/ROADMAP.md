@@ -15,7 +15,7 @@
 > - Update the "Last updated" date and add one line to the change log (§11).
 > - Tell Mirza in one line what was changed.
 >
-> Last updated: 2026-12-28 (wake models selected).
+> Last updated: 2026-12-28 (wake models selected; RES FLORIS inputs copied; turbine pairs selected).
 
 ---
 
@@ -104,17 +104,39 @@ sector.
 
 Existing code: `src/pywes/pairs.py` + `analysis/turbine_comparison.py`
 (ERA5 direction window, nacelle same-direction check, speed and power deficit).
-Tested pair so far: **T11 → T14** (238°, 4.9 D) — not yet checked against the
-"no other wake" rule.
+
+**Turbine pairs: selected (Mirza, 2026-12-28)** — T11 → T14, T03 → T07 and
+T06 → T10. Wind directions 238°, 209° and 184°, two spacings (about 5 D and 7 D). Script:
+`analysis/pair_selection.py`, output in `results/figures/draft/pair_selection/`.
+Data: Alfin's 2025 files after filtering, to 2025-10-28 13:00. "Free window" =
+directions relative to the alignment with no third turbine's disturbed sector
+(IEC 61400-12-1 Annex A, turbines up to 20 D) on A or B. N = both turbines
+usable, nacelle of A within ±10° of the alignment, nacelles within 20° of each
+other, 4–12 m/s at A.
+| Pair | Alignment, spacing | Free window | N 2025 | Remark |
+|---|---|---|---|---|
+| **T11 → T14** | 238°, 4.9 D | −1.5° … +63° | 4156 | **selected**; T09's sector touches T14 below 236.6° |
+| **T03 → T07** | 209°, 4.7 D | −3° … +90° | 1347 | **selected**; T03 is a TuneUp turbine; measured dip centre about 205° (2.5° bins), T01's wake on T07 at about 181° |
+| **T06 → T10** | 184°, 7.0 D | −20° … +9° | 1948 | **selected**; T06 is a TuneUp turbine; lowest ratio at 187.5° (5° bins) |
+| T03 → T04 | 272°, 5.0 D | −23° … +30° | 2199 | backup; T03 is a TuneUp turbine |
+| T02 → T05 | 224°, 5.0 D | −90° … +26° | 1490 | backup; T02 is a TuneUp turbine |
+| T01 → T04 | 222°, 5.1 D | −17° … +23° | 1481 | backup; shallow dip, lowest ratio 5° below the alignment |
+| T16 → T17 | 244°, 4.5 D | none | 262 | not usable: T06 lies in line upstream (14.7 D), reduced setpoint in this sector |
 
 TBD:
-- Method to prove "no other wake" (e.g. layout-based check of all turbines
-  within a distance/angle limit, using coordinates from
-  `Hill_of_Towie_turbine_metadata.csv`) — limits not decided.
-- Direction sector width per pair.
-- Final pair list.
+- Confirm the "no other wake" method: the IEC 61400-12-1 check above is a proposal.
+- Direction sector width per pair (counts above use ±10°; free window of T06 → T10 ends at +9°).
+  For T03 → T07 the strict window (from −3°) cuts off the measured dip centre: decide whether to centre the
+  sector on the measured dip (about 205°).
 - Pairs with one TuneUp test turbine and one reference turbine: split at
-  2024-03-14 or exclude.
+  2024-03-14 or exclude. Applies to T03 → T07 and T06 → T10 if 2024 data are used.
+
+N with 2024 added (pipeline NetCDF, 2024-01-01 – 2025-10-28, same filters):
+| Pair | All | After the TuneUp works (2024-03-14 18:00) |
+|---|---|---|
+| T11 → T14 | 8530 | 7304 |
+| T03 → T07 | 2634 | 2393 |
+| T06 → T10 | 3681 | 3332 |
 
 ### Step 4 — Wake models vs SCADA
 
@@ -142,7 +164,13 @@ Former candidate list (kept for reference):
   Blondel Super-Gaussian, Bastankhah/IEA37, NOJ.
 - Starting point: RES public FLORIS v4 model of Hill of Towie
   (`hot_public.yaml` + `swt_2_3_82_generic.yaml`, FLORIS v4 default wake
-  parameters; cite RES, BSD-3).
+  parameters; cite RES, BSD-3). Copied to `data/sample/floris_inputs/` with the
+  RES turbine elevations (2026-12-28; source commit in the folder's README).
+  The SWT-2.3-82 curves are generic (PyWake `GenericWindTurbine`), not
+  manufacturer data — check against the SCADA power curve.
+- Terrain: FLORIS has no terrain model. Option: terrain-corrected hub heights
+  (59 m + elevation above the lowest turbine, 270–369 m a.s.l.) as a
+  sensitivity case, with `wind_shear = 0`. Include or not — TBD (team).
 
 Metrics:
 | Metric | SCADA side | Model side |
@@ -191,6 +219,8 @@ TBD:
 | Raw file overlap | Monthly files hold month-start 00:00 **and** next month-start 00:00 → duplicate keys across files | file heads, 2026-11-15 |
 | Sep 2025 gap | `tblSCTurbine_2025_09`: 50,506 of 90,720 expected records (55.7 %) | test run, 2026-11-15 |
 | T16/T17 setpoint | T16 runs mostly at `wtc_PowerRef_endvalue` 1993 or 2116 kW; T16 + T17 cause ~77 % of `power_setpoint_reduced` removals. Cause unknown | test run, 2026-11-16 |
+| T16/T17 setpoint depends on direction | 2025: T16 below 2300 kW in 69–89 % of records with nacelle at 200–250°, but ≤ 9 % at 255–295°; T17 67–83 % at 200–245°. Cause not documented | own check, 2026-12-28 |
+| Alfin's 2025 files | `data/processed/HillOfTowie_2025_cleaned_SCADA/`: `Timestamp` = **start** of period (raw/NetCDF use the end). Still contain downtime, idling, reduced setpoint and Dynamic Yaw records. `Curtailed` is True for all normal operation above ~12.2 m/s and False for most reduced-setpoint records → do not filter with it. After filtering, they contain all but 1 of the 585,489 records the pipeline NetCDF keeps for 2025 | own check, 2026-12-28 |
 | Cleaning result (old run) | 1,500,507 of 2,162,931 records kept (idling −21.8 %, reduced setpoint −5.1 %, downtime −3.5 %); T16 27,712, T17 46,943 records. **Old run, before exclusions + northing** | 2026-11-16 |
 | `wtc_ActualWindDirection` | In 10-min SCADA only from 2022-04 | CHANGELOG 2.1.0 / data dictionary |
 | 10-min aggregates | Some circular signals may be aggregated without circular math | data dictionary |
@@ -218,12 +248,12 @@ LiDAR 2428 + 5060, ShutdownDuration.
 - Repo, `src/pywes` package, `pip install -e .`, Spyder `# %%` workflow.
 - Step 2: cleaning module + script, exclusion periods, northing (`src/pywes/northing.py`),
   before/after plots (tested on 2 months).
-- Step 3: pair script tested on T11 → T14 (results not reviewed).
+- Step 3: pair script tested on T11 → T14 (results not reviewed); three pairs selected (2026-12-28).
 
 **Next**
 - Step 1: team decides the final analysis period(s) and the season month boundaries.
 - Step 2: full 2024–2025 re-run of the cleaning (new exclusions + northing).
-- Step 3: define the "no other wake" check and build the pair list.
+- Step 3: confirm the "no other wake" check and the direction sector width.
 - Step 4: define AEP and TI methods; decide default vs tuned wake parameters.
 
 **Existing work outside the 4-step workflow** (kept in the repo, not part of the
@@ -268,7 +298,7 @@ ERA5 stability (`src/pywes/stability.py`, `scripts/download_era5.py`,
 ## 7. Open questions for the team
 - Final analysis period(s); add a pre-2024 period?
 - Season month boundaries, UTC vs local hour, minimum samples per bin.
-- "No other wake" criterion and final pair list.
+- "No other wake" criterion (IEC-based check proposed).
 - Tune or default wake parameters (e.g. Jensen `we` per season/TI bin); PyWake yes/no.
 - Model input source for wind speed/direction/TI (SCADA, ERA5, LiDAR).
 - AEP method; SCADA TI method.
@@ -284,6 +314,8 @@ ERA5 stability (`src/pywes/stability.py`, `scripts/download_era5.py`,
 - Working title: "Validation of Wake Modelling with SCADA Data: Hill of Towie Case" (2026-12-11).
 - Temporal bins: 4 seasons (winter, spring, summer, fall); daily analysis by hour of day (2026-12-11).
 - Wake models: Jensen + Jiménez, TurbOPark Gauss, Gauss/GCH in FLORIS v4 (Mirza, 2026-12-28).
+- Turbine pairs: T11 → T14, T03 → T07, T06 → T10 (Mirza, 2026-12-28); backups T03 → T04, T02 → T05; T16 → T17 dropped.
+- Replaced 2026-12-28 (same day, correction by Mirza): pair T03 → T04 → now T03 → T07.
 - Main library: FLORIS v4; PyWake only as optional cross-check (earlier decision,
   still valid unless the model selection changes it).
 - Steady-state models for 10-min data; dynamic models (OFF/FLORIDyn) = outlook only.
@@ -332,3 +364,7 @@ ERA5 stability (`src/pywes/stability.py`, `scripts/download_era5.py`,
   wake model selection open.
 - 2026-12-11: Working title set; Step 1 decisions: 4 seasons (winter, spring, summer, fall) and hour-of-day bins.
 - 2026-12-28: Step 4 wake models selected (Jensen + Jiménez, TurbOPark Gauss, Gauss/GCH); ambient-TI check added.
+- 2026-12-28: RES FLORIS inputs (SWT-2.3-82, farm model) and turbine elevations copied to `data/sample/floris_inputs/`; terrain option noted in Step 4.
+- 2026-12-28: Step 3 pair candidates and the T16/T17 result added (`analysis/pair_selection.py`); facts on Alfin's 2025 files added to §3.
+- 2026-12-28: Step 3 pairs selected (T11 → T14, T03 → T04, T06 → T10); record counts with 2024 added.
+- 2026-12-28: Step 3 pair corrected by Mirza: T03 → T07 instead of T03 → T04; counts and direction note updated.
