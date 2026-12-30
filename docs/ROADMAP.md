@@ -15,7 +15,7 @@
 > - Update the "Last updated" date and add one line to the change log (§11).
 > - Tell Mirza in one line what was changed.
 >
-> Last updated: 2026-12-28 (wake models selected; RES FLORIS inputs copied; turbine pairs selected).
+> Last updated: 2026-12-30 (Alfin's 2025 files compared with the raw data).
 
 ---
 
@@ -221,6 +221,8 @@ TBD:
 | T16/T17 setpoint | T16 runs mostly at `wtc_PowerRef_endvalue` 1993 or 2116 kW; T16 + T17 cause ~77 % of `power_setpoint_reduced` removals. Cause unknown | test run, 2026-11-16 |
 | T16/T17 setpoint depends on direction | 2025: T16 below 2300 kW in 69–89 % of records with nacelle at 200–250°, but ≤ 9 % at 255–295°; T17 67–83 % at 200–245°. Cause not documented | own check, 2026-12-28 |
 | Alfin's 2025 files | `data/processed/HillOfTowie_2025_cleaned_SCADA/`: `Timestamp` = **start** of period (raw/NetCDF use the end). Still contain downtime, idling, reduced setpoint and Dynamic Yaw records. `Curtailed` is True for all normal operation above ~12.2 m/s and False for most reduced-setpoint records → do not filter with it. After filtering, they contain all but 1 of the 585,489 records the pipeline NetCDF keeps for 2025 | own check, 2026-12-28 |
+| Alfin's 2025 files vs raw | Power, wind speed (`wtc_AcWindSp_mean`) and setpoint equal the raw values; only rows with missing signals were dropped (T11: 12 of 50,274; exception: 2 complete T05 rows). Downtime = `600 − wtc_ScReToOp_timeon`. Direction = `wtc_NacelPos_mean` + northing, **not** `wtc_ActualWindDirection`; the offsets fit `optimized_northing_corrections.yaml` plus the 2025 jumps of `HOT_DY_Design_northing.yaml`, so they differ from the pipeline (T11 0.30°, largest T05 1.58°) | own check, all 21 turbines, 2026-12-30 |
+| `Curtailed` in Alfin's 2025 files | Behaves as a wind-speed threshold that rises with the setpoint (2300 kW: 12.194 m/s; 1993 kW: 11.40 m/s), always False above 25 m/s; no exception in 1,059,388 rows. Probably "reference power curve ≥ setpoint"; script not seen | own check, 2026-12-30 |
 | Cleaning result (old run) | 1,500,507 of 2,162,931 records kept (idling −21.8 %, reduced setpoint −5.1 %, downtime −3.5 %); T16 27,712, T17 46,943 records. **Old run, before exclusions + northing** | 2026-11-16 |
 | `wtc_ActualWindDirection` | In 10-min SCADA only from 2022-04 | CHANGELOG 2.1.0 / data dictionary |
 | 10-min aggregates | Some circular signals may be aggregated without circular math | data dictionary |
@@ -368,3 +370,4 @@ ERA5 stability (`src/pywes/stability.py`, `scripts/download_era5.py`,
 - 2026-12-28: Step 3 pair candidates and the T16/T17 result added (`analysis/pair_selection.py`); facts on Alfin's 2025 files added to §3.
 - 2026-12-28: Step 3 pairs selected (T11 → T14, T03 → T04, T06 → T10); record counts with 2024 added.
 - 2026-12-28: Step 3 pair corrected by Mirza: T03 → T07 instead of T03 → T04; counts and direction note updated.
+- 2026-12-30: §3: Alfin's 2025 files compared with the raw data (northing source, downtime proxy, `Curtailed` rule).
