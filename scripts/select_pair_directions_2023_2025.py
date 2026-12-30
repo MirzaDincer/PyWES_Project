@@ -1,35 +1,36 @@
 # -*- coding: utf-8 -*-
 """Select the 10-min records of each turbine pair inside its wind-direction window.
 
-Input : data/processed/HillOfTowie_2025_cleaned_SCADA/<Txx>_2025_cleaned_SCADA.csv
-        (one file per turbine; Timestamp as DD-MM-YYYY HH:MM)
-Output: data/processed/pairs_2025/
-        pair_<A>_<B>_<dir>deg_pm<tol>.csv   one row per kept 10-min record
-        pair_selection_report_2025.csv     records removed by each step, per pair
+Input : data/processed/HillOfTowie_<year>_filtered_SCADA/  (2023, 2024, 2025)
+        made by scripts/filter_scada_2023_2025.py: power >= 25 kW, downtime = 0 s
+Output: data/processed/pairs_2023_2025/
+        pair_<A>_<B>_<dir>deg_pm<tol>.csv        one row per kept 10-min record
+        pair_selection_report_2023_2025.csv     records removed by each step, per pair
 
 Steps for every pair (A = upstream, B = downstream):
   1. join A and B on Timestamp; keep timestamps that exist in both files
+     (both turbines passed the filters above)
   2. keep records whose wind direction is within dir +/- tol [deg]
      (direction = A's "Nacelle position corrected (deg)" by default, see
      DIRECTION_SOURCE)
 
-Nothing else is filtered here. Downtime, power setpoint and the "Curtailed"
-column are kept for both turbines, so later steps can filter them; the script
-prints how many kept records carry each flag.
+Nothing else is filtered here. Records with a reduced power setpoint and records
+in an exclusion period (RES curtailment, AeroUp rollout, TuneUp works, Dynamic Yaw)
+are still in the output; analysis scripts remove them. The script prints how many.
 
 Directions: meteorological convention, deg, from north.
-Run from the repo root:  python scripts/select_pair_directions_2025.py
+Run from the repo root:  python scripts/select_pair_directions_2023_2025.py
 """
 
 import numpy as np
 import pandas as pd
 
+from pywes.filtered_scada import PERIOD_TAG, RATED_KW, in_exclusion_period, load_turbine
 from pywes.pairs import angle_diff, sequential_filter
 from pywes.paths import PROCESSED_DIR, SAMPLE_DIR
 
 # %% Settings
-IN_DIR = PROCESSED_DIR / "HillOfTowie_2025_cleaned_SCADA"
-OUT_DIR = PROCESSED_DIR / "pairs_2025"
+OUT_DIR = PROCESSED_DIR / f"pairs_{PERIOD_TAG}"
 
 # (upstream A, downstream B, wake direction [deg], half-width [deg])
 PAIRS = [
@@ -44,29 +45,8 @@ PAIRS = [
 #   "mean"       - circular mean of A and B
 DIRECTION_SOURCE = "upstream"
 
-# Column names in the cleaned CSV files -> short names used here
-COLUMNS = {
-    "Power(kW)": "power",                                 # kW
-    "Wind speed(m/s)": "ws",                              # m/s
-    "Nacelle position corrected (deg)": "nacelle_pos",    # deg
-    "Power setpoint[kW]": "setpoint",                     # kW
-    "Downtime in interval[s of 600]": "downtime_s",       # s per 600 s
-    "Curtailed": "curtailed",                             # bool, as in the file
-}
-RATED_KW = 2300.0          # SWT-2.3-82 rated power [kW], for the setpoint flag
-
 
 # %% Functions
-def load_turbine(turbine: str) -> pd.DataFrame:
-    """Read one cleaned SCADA file; index = Timestamp, columns = short names."""
-    path = IN_DIR / f"{turbine}_2025_cleaned_SCADA.csv"
-    df = pd.read_csv(path)
-    df["Timestamp"] = pd.to_datetime(df["Timestamp"], format="%d-%m-%Y %H:%M")
-    if df["Timestamp"].duplicated().any():
-        raise ValueError(f"{path.name}: duplicated timestamps")
-    return df.set_index("Timestamp").rename(columns=COLUMNS)[list(COLUMNS.values())]
-
-
 def pair_direction(df: pd.DataFrame, source: str) -> pd.Series:
     """Wind direction [deg, 0-360) used for the window."""
     if source == "upstream":
@@ -118,10 +98,8 @@ def flag_counts(df: pd.DataFrame) -> dict:
     """How many kept records carry each flag (for information; nothing is removed)."""
     out = {}
     for tag in ("A", "B"):
-        out[f"downtime_{tag} > 0 s"] = int((df[f"downtime_s_{tag}"] > 0).sum())
         out[f"setpoint_{tag} < {RATED_KW:g} kW"] = int((df[f"setpoint_{tag}"] < RATED_KW).sum())
-        out[f"curtailed_{tag} True"] = int(df[f"curtailed_{tag}"].astype(bool).sum())
-        out[f"power_{tag} <= 0 kW"] = int((df[f"power_{tag}"] <= 0).sum())
+    out["in an exclusion period"] = int(in_exclusion_period(df.index).sum())
     return out
 
 
@@ -143,5 +121,5 @@ if __name__ == "__main__":
         print("flags in kept records (not removed):", flag_counts(sel))
 
     report_all = pd.concat(reports, ignore_index=True)
-    report_all.to_csv(OUT_DIR / "pair_selection_report_2025.csv", index=False, float_format="%.2f")
-    print(f"\nReport: {OUT_DIR / 'pair_selection_report_2025.csv'}")
+    report_all.to_csv(OUT_DIR / f"pair_selection_report_{PERIOD_TAG}.csv", index=False, float_format="%.2f")
+    print(f"\nReport: {OUT_DIR / f'pair_selection_report_{PERIOD_TAG}.csv'}")

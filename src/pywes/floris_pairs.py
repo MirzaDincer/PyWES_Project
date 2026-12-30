@@ -37,6 +37,7 @@ from floris import FlorisModel, TimeSeries
 from floris.core.wake import MODEL_MAP
 from floris.utilities import load_yaml
 
+from pywes.filtered_scada import PERIOD_TAG
 from pywes.pairs import angle_diff, pair_geometry
 from pywes.paths import FIGURES_DIR, PROCESSED_DIR, SAMPLE_DIR
 
@@ -47,12 +48,12 @@ FLORIS_INPUTS = SAMPLE_DIR / "floris_inputs"
 FARM_YAML = FLORIS_INPUTS / "hot_public.yaml"          # pulls in swt_2_3_82_generic.yaml
 METADATA_CSV = SAMPLE_DIR / "Hill_of_Towie_turbine_metadata.csv"
 LAYOUT_CSV = PROCESSED_DIR / "turbine_layout_utm.csv"   # analysis/site_map.py
-PAIR_DATA_DIR = PROCESSED_DIR / "pairs_2025"            # scripts/select_pair_directions_2025.py
+PAIR_DATA_DIR = PROCESSED_DIR / f"pairs_{PERIOD_TAG}"    # scripts/select_pair_directions_2023_2025.py
 OUT_DIR = PROCESSED_DIR / "floris_pairs"
 FIGURE_DIR = FIGURES_DIR / "draft" / "floris_pairs"   # draft/ is git-ignored
 
 # (upstream A, downstream B, wake direction [deg], half-width [deg]);
-# same windows as scripts/select_pair_directions_2025.py
+# same windows as scripts/select_pair_directions_2023_2025.py
 PAIRS = [
     ("T11", "T14", 238.0, 20.0),
     ("T03", "T07", 209.0, 20.0),
@@ -171,14 +172,16 @@ def inflow_scada(turb_a: str, turb_b: str, wd_deg: float, tol_deg: float,
                  ti: float) -> pd.DataFrame:
     """Inflow from the selected SCADA records of the pair: ws = ws_A, wd = wd_pair.
 
-    Reads data/processed/pairs_2025/pair_<A>_<B>_<dir>deg_pm<tol>.csv. Its
+    Reads data/processed/pairs_2023_2025/pair_<A>_<B>_<dir>deg_pm<tol>.csv. Its
     Timestamp is kept as in the file (START of the 10-min period, see
     analysis/pair_selection.py). Records with a missing value or ws_A <= 0 m/s
-    are left out, and their number is printed. No other filter is applied.
+    are left out, and their number is printed. No other filter is applied: records
+    with a reduced setpoint or in an exclusion period are removed later, in
+    compare_wake_models.py.
     """
     path = PAIR_DATA_DIR / f"pair_{turb_a}_{turb_b}_{wd_deg:.0f}deg_pm{tol_deg:.0f}.csv"
     if not path.exists():
-        raise FileNotFoundError(f"{path} not found: run scripts/select_pair_directions_2025.py first.")
+        raise FileNotFoundError(f"{path} not found: run scripts/select_pair_directions_2023_2025.py first.")
     scada = pd.read_csv(path, parse_dates=["Timestamp"])
     usable = scada["ws_A"].notna() & scada["wd_pair"].notna() & (scada["ws_A"] > 0)
     print(f"  SCADA inflow: {usable.sum()} of {len(scada)} records used "

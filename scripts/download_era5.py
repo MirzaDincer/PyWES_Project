@@ -39,8 +39,9 @@ from pywes.paths import RAW_DIR
 # ----------------------------------------------------------------------------
 # Settings
 # ----------------------------------------------------------------------------
-# Period: same as the SCADA files in data/raw (2025-01 ... 2026-04).
-START = (2025, 1)   # (year, month)
+# Period: same as the SCADA files in data/raw (2023-01 ... 2026-04).
+# Months that are already on disk are skipped (only 2023 is missing, 2026-12-30).
+START = (2023, 1)   # (year, month)
 END = (2026, 4)     # (year, month), inclusive
 
 # Area [North, West, South, East] in degrees. The farm centre is about

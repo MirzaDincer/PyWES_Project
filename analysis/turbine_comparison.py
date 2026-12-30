@@ -17,20 +17,27 @@ Steps (run cell by cell in Spyder, or the whole file):
   5. Wake comparison per stability class (tables + figures)
   6. Physics sanity checks (OK / NOT OK) and save the tables
 
-Inputs : data/processed/scada_clean_core_2024_2025.nc   (scripts/clean_scada_2024_2025.py)
+Inputs : data/processed/HillOfTowie_<year>_filtered_SCADA/  (scripts/filter_scada_2023_2025.py)
          data/processed/era5_stability_hourly.csv      (analysis/stability_by_sector.py)
          data/processed/turbine_layout_utm.csv         (analysis/site_map.py)
          data/sample/Hill_of_Towie_turbine_metadata.csv
-         data/sample/HOT_DY_Design_northing.yaml       (RES northing corrections)
-Outputs: results/figures/draft/turbine_comparison/<A>_<B>_<dir>_*.png and *.csv
+         data/sample/HOT_DY_exclusion_periods.yaml     (RES exclusion periods)
+Outputs: results/figures/draft/turbine_comparison/<A>_<B>_<dir>_2023_2025_*.png and *.csv
 
-Period: 2024-01-01 to 2025-10-27 (inclusive). Dynamic Yaw testing starts on
+SCADA records used: power >= 25 kW and downtime = 0 s (already in the files), full
+power setpoint, not in an exclusion period (RES curtailment, AeroUp rollout, TuneUp
+works, Dynamic Yaw; see pywes.filtered_scada).
+
+Period: 2023-01-01 to 2025-10-27 (inclusive). This script needs ERA5: SCADA records
+without ERA5 are removed and counted in the ERA5 join report. As long as ERA5 2023 is
+not on disk, no 2023 record is used: run scripts/download_era5.py and then
+analysis/stability_by_sector.py. Dynamic Yaw testing starts on
 2025-10-28 13:00 UTC; after that, yaw offsets can be active and the 10-min
 SCADA has no ON/OFF flag, so those data are not a "no wake control" baseline.
 
 Limitations (keep in mind when reading the results)
-  * Northing: nacelle positions are corrected to true north with RES's
-    corrections (pywes.northing, cell 1). The remaining offset to ERA5 is
+  * Northing: nacelle positions in the filtered files are already corrected to true
+    north with RES's corrections (HOT_DY_Design_northing.yaml). The remaining offset to ERA5 is
     reported in cell 3; it should be small (ERA5 grid, terrain turning).
   * The direction window uses ERA5 (hourly, ~30 km grid). The measured wake
     profile is therefore wider and shallower than the real one - for all
@@ -54,6 +61,7 @@ import matplotlib.dates as mdates
 from matplotlib.colors import LinearSegmentedColormap
 
 from pywes.paths import PROCESSED_DIR, SAMPLE_DIR, FIGURES_DIR
+from pywes import filtered_scada
 from pywes import northing
 from pywes import pairs
 from pywes import stability as st
@@ -87,14 +95,11 @@ TS_DAYS = 31                 # length of the time-series plot [days]
 # 2025-10-28 13:00 UTC (RES exclusion file); after that, yaw offsets can be active
 # and the 10-min SCADA has no ON/OFF flag. TimeStamp 2025-10-28 00:00 is the END
 # of the last 10-min period of 27 Oct (23:50-00:00), so END = "2025-10-28 00:00".
-START = "2024-01-01 00:10"   # first period 2024-01-01 00:00-00:10
+START = "2023-01-01 00:10"   # first period 2023-01-01 00:00-00:10
 END = "2025-10-28 00:00"     # last period 2025-10-27 23:50-00:00 (= end of 27 Oct 2025)
 
-# --- northing (turbine north -> true north) -------------------------------------------------
-APPLY_NORTHING = True                          # False only to compare with the old results
-NORTHING_FILE = northing.DEFAULT_NORTHING_FILE  # RES HOT_DY_Design_northing.yaml
+FRAME = "true north"          # the filtered files hold northing-corrected nacelle positions
 
-NC_PATH = PROCESSED_DIR / "scada_clean_core_2024_2025.nc"
 ERA5_PATH = PROCESSED_DIR / "era5_stability_hourly.csv"
 LAYOUT_PATH = PROCESSED_DIR / "turbine_layout_utm.csv"
 FIG_DIR = FIGURES_DIR / "draft" / "turbine_comparison"
@@ -163,7 +168,7 @@ P_RATED = float(meta["Rated power (kW)"].iloc[0])         # 2300 kW
 layout = pd.read_csv(LAYOUT_PATH)
 geo = pairs.pair_geometry(layout, TURBINE_A, TURBINE_B, ROTOR_D)
 WIND_DIR = geo["align_dir_deg"] if WIND_DIR_DEG is None else float(WIND_DIR_DEG)
-TAG = f"{TURBINE_A}_{TURBINE_B}_{WIND_DIR:03.0f}"
+TAG = f"{TURBINE_A}_{TURBINE_B}_{WIND_DIR:03.0f}_{filtered_scada.PERIOD_TAG}"
 
 print(f"Pair {TURBINE_A} (upstream) -> {TURBINE_B} (downstream)")
 print(f"  alignment direction (B behind A): {geo['align_dir_deg']:.1f} deg")
@@ -175,19 +180,15 @@ if off_align > DIR_TOL_DEG:
     print(f"  WARNING: analysed direction is {off_align:.1f} deg away from the alignment "
           f"direction (> DIR_TOL_DEG) - B is probably NOT in A's wake.")
 
-df_raw = pairs.load_pair(NC_PATH, TURBINE_A, TURBINE_B, START, END)
+df_raw = filtered_scada.load_pair(TURBINE_A, TURBINE_B, START, END)
 print(f"\nSCADA: {df_raw.index.min()} -> {df_raw.index.max()}, {len(df_raw)} 10-min timestamps")
 
-# Which cleaning made the NetCDF? (attributes written since 2026-11-16)
-nc_attrs = df_raw.attrs.get("nc_attrs", {})
-groups = nc_attrs.get("exclusion_groups", "")
-if "res_curtailment" not in groups or "dynamic_yaw" not in groups:
-    print("  WARNING: this NetCDF was made without the RES exclusion periods "
-          f"(exclusion_groups = {groups or 'not recorded'}). Re-run "
-          "scripts/clean_scada_2024_2025.py to remove the RES curtailment periods.")
+print("Exclusion periods (period START, UTC, end excluded):")
+for reason, p_start, p_end in filtered_scada.exclusion_periods():
+    print(f"  {reason:16s} {p_start} -> {p_end}")
 
 # Dynamic Yaw: no record after the start of testing may be used as baseline
-last_start = df_raw.index.max() - pd.Timedelta("10min")
+last_start = df_raw["power_A"].last_valid_index() - pd.Timedelta("10min")
 if last_start >= pd.Timestamp(DYNAMIC_YAW_FIRST):
     print(f"  WARNING: data reach into Dynamic Yaw testing (from {DYNAMIC_YAW_FIRST} UTC) - "
           "set END to 2025-10-28 00:00 or earlier.")
@@ -199,26 +200,11 @@ if len(tuned) == 1 and pd.Timestamp(START) < pd.Timestamp(TUNEUP_FIRST_AFTER):
           f"The power ratio P_B/P_A can change on that day; for power deficits consider "
           f"START = '{TUNEUP_FIRST_AFTER}' (period start) or later.")
 
-# Northing: turbine north -> true north (RES corrections, see pywes.northing)
-if APPLY_NORTHING:
-    north_table = northing.load_northing_table(NORTHING_FILE)
-    df_raw = northing.apply_to_pair(df_raw, north_table, TURBINE_A, TURBINE_B,
-                                    columns=("nacelle_pos",), timestamp_is_end=True)
-    seg = northing.segments(north_table, pd.Timestamp(START) - pd.Timedelta("10min"), END,
-                            turbines=[TURBINE_A, TURBINE_B])
-    print(f"Northing applied ({NORTHING_FILE.name}): true = (turbine north + correction) mod 360")
-    print(seg.to_string(index=False, float_format="%.2f"))
-    for t in (TURBINE_A, TURBINE_B):
-        if (seg["turbine"] == t).sum() > 1:
-            print(f"  NOTE: {t} has a northing change inside the period (see valid_from above).")
-    n_nan = int((df_raw["nacelle_pos_tn_A"].notna() & df_raw["nacelle_pos_A"].isna()).sum()
-                + (df_raw["nacelle_pos_tn_B"].notna() & df_raw["nacelle_pos_B"].isna()).sum())
-    if n_nan:
-        print(f"  WARNING: {n_nan} records have no northing correction (NaN direction).")
-    FRAME = "true north"
-else:
-    print("Northing NOT applied: nacelle positions are in turbine north.")
-    FRAME = "turbine north"
+# Northing: already applied in the filtered files; print the corrections for information
+seg = northing.segments(northing.load_northing_table(), pd.Timestamp(START) - pd.Timedelta("10min"),
+                        END, turbines=[TURBINE_A, TURBINE_B])
+print("Northing corrections in the filtered files: true = (turbine north + correction) mod 360")
+print(seg.to_string(index=False, float_format="%.2f"))
 for t in ("A", "B"):
     n = int((df_raw[f"keep_{t}"] == 1).sum())
     print(f"  kept records {t} ({df_raw.attrs[f'turbine_{t}']}): {n} ({100 * n / len(df_raw):.1f} %)")
@@ -228,6 +214,10 @@ print(f"  both kept: {n_both} ({100 * n_both / len(df_raw):.1f} %)")
 era5 = pairs.load_era5_table(ERA5_PATH)
 print(f"ERA5 table: {era5.index.min()} -> {era5.index.max()}, {len(era5)} hours, "
       f"{era5['kept'].mean() * 100:.1f} % kept by the stability filters")
+if era5.index.min() > pd.Timestamp(START):
+    lost = int((df_raw.loc[:era5.index.min(), ["keep_A", "keep_B"]].sum(axis=1) == 2).sum())
+    print(f"  WARNING: ERA5 starts on {era5.index.min()}, SCADA on {START}. {lost} records with both "
+          "turbines kept are lost. Run scripts/download_era5.py and analysis/stability_by_sector.py.")
 
 
 # %% 2. Join ERA5 and scale ERA5 wind speed to hub height --------------------------------
@@ -261,21 +251,14 @@ verify = pd.DataFrame(rows).set_index("turbine")
 print("SCADA vs ERA5 (hourly means; ws vs ERA5 scaled to hub height; "
       f"B without the sector {WIND_DIR:.0f} +/- {DIR_TOL_DEG:g} deg):")
 print(verify.drop(columns="role").T.to_string(float_format="%.3f"))
-if APPLY_NORTHING:
-    print("dir_offset = circular median of (nacelle_pos - ERA5 wd100) AFTER northing: should be "
-          "small; what is left comes from ERA5 (30 km grid, 100 m) and terrain turning the flow.")
-else:
-    print("dir_offset = circular median of (nacelle_pos - ERA5 wd100): a ROUGH northing-offset "
-          "estimate (northing not applied).")
+print("dir_offset = circular median of (nacelle_pos - ERA5 wd100) AFTER northing: should be "
+      "small; what is left comes from ERA5 (30 km grid, 100 m) and terrain turning the flow.")
 
 both = df[(df["keep_A"] == 1) & (df["keep_B"] == 1)]
 rel_off = pairs.direction_offset(both["nacelle_pos_A"], both["nacelle_pos_B"])
 print(f"Relative offset nacelle_A - nacelle_B (all directions, 10-min, {FRAME}): median "
       f"{rel_off['median']:+.1f} deg, IQR {rel_off['q25']:+.1f} ... {rel_off['q75']:+.1f} deg "
       f"(n = {rel_off['n']}).")
-if APPLY_NORTHING:
-    rel_raw = pairs.direction_offset(both["nacelle_pos_tn_A"], both["nacelle_pos_tn_B"])
-    print(f"  before northing (turbine north): median {rel_raw['median']:+.1f} deg")
 
 # --- 3a. scatter SCADA vs ERA5 hub-height wind speed -------------------------------------
 fig, axes = plt.subplots(1, 2, figsize=(7.6, 4.3), sharex=True, sharey=True)
@@ -595,8 +578,8 @@ settings = pd.Series({
     "dz_hub_m": geo["dz_hub_m"], "dir_tol_deg": DIR_TOL_DEG, "same_dir_tol_deg": SAME_DIR_TOL_DEG,
     "core_half_width_deg": CORE_HALF_WIDTH_DEG, "ws_min": WS_MIN, "ws_max": WS_MAX,
     "p_min_kw": P_MIN_KW, "start": START, "end": END,
-    "northing": NORTHING_FILE.name if APPLY_NORTHING else "none",
-    "nc_exclusion_groups": nc_attrs.get("exclusion_groups", "not recorded"),
+    "northing": northing.DEFAULT_NORTHING_FILE.name,
+    "exclusion_periods": ", ".join(sorted({p[0] for p in filtered_scada.exclusion_periods()})),
 }, name="value")
 outputs = {
     "settings": settings.to_frame(),

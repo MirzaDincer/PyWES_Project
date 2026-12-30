@@ -15,7 +15,7 @@
 > - Update the "Last updated" date and add one line to the change log (§11).
 > - Tell Mirza in one line what was changed.
 >
-> Last updated: 2026-12-30 (own filter script for 2023–2025; Alfin's 2025 files no longer used).
+> Last updated: 2026-12-30 (all analysis scripts use the filtered 2023–2025 data).
 
 ---
 
@@ -95,6 +95,9 @@ Basic filter script (Mirza, 2026-12-30): `scripts/filter_scada_2023_2025.py` →
 same columns as Alfin's 2025 files (which are **no longer used**). Filters: missing signals, power < 25 kW, downtime > 0 s.
 Kept: 775,434 of 1,098,543 (2023), 822,929 of 1,102,942 (2024), 788,256 of 1,059,467 (2025); per turbine in `filter_report_2023_2025.csv`.
 Not filtered: reduced setpoint, RES curtailment, Dynamic Yaw, AeroUp rollout. `Curtailed` there = setpoint < 2300 kW.
+Shared loader: `src/pywes/filtered_scada.py` (years, exclusion periods, `load_turbine`, `load_pair`). The analysis
+scripts remove reduced setpoint and the exclusion periods: RES curtailment, TuneUp works, Dynamic Yaw, and
+**AeroUp rollout until 2023-05-26** (default in the code, `EXCLUDE_AEROUP_ROLLOUT`; team to confirm).
 
 TBD:
 - Power-curve outlier / icing-like outlier filter: keep "not applied" or add?
@@ -136,7 +139,17 @@ TBD:
 - Pairs with one TuneUp test turbine and one reference turbine: split at
   2024-03-14 or exclude. Applies to T03 → T07 and T06 → T10 if 2024 data are used.
 
-N with 2024 added (pipeline NetCDF, 2024-01-01 – 2025-10-28, same filters):
+**N with the filtered 2023–2025 data** (same filters as the table above, from 2023-05-27; `pair_availability_2023_2025.csv`):
+| Pair | N aligned | winter / spring / summer / fall |
+|---|---|---|
+| T11 → T14 | 10851 | 3407 / 1428 / 3108 / 2908 |
+| T03 → T07 | 3330 | 744 / 581 / 981 / 1024 |
+| T06 → T10 | 4396 | 889 / 909 / 1364 / 1234 |
+
+TuneUp effect outside the wake (5–11 m/s, nacelle > 40° from the alignment), P_B/P_A before → after 2024-03-14:
+T03 → T07 1.131 → 1.139, T06 → T10 1.097 → 1.011 (own check, 2026-12-30; no uncertainty calculated).
+
+Older count with 2024 added (pipeline NetCDF, 2024-01-01 – 2025-10-28, same filters):
 | Pair | All | After the TuneUp works (2024-03-14 18:00) |
 |---|---|---|
 | T11 → T14 | 8530 | 7304 |
@@ -304,6 +317,8 @@ ERA5 stability (`src/pywes/stability.py`, `scripts/download_era5.py`,
 - Scope creep.
 
 ## 7. Open questions for the team
+- Keep the AeroUp rollout (2023-01-01 – 2023-05-26) excluded? T06, T07, T10 and T11 still had AeroUp works in 2023.
+- ERA5 2023 is not on disk: `analysis/turbine_comparison.py` uses no 2023 record until it is downloaded.
 - Final analysis period(s); add a pre-2024 period?
 - Season month boundaries, UTC vs local hour, minimum samples per bin.
 - "No other wake" criterion (IEC-based check proposed).
@@ -378,3 +393,4 @@ ERA5 stability (`src/pywes/stability.py`, `scripts/download_era5.py`,
 - 2026-12-28: Step 3 pair corrected by Mirza: T03 → T07 instead of T03 → T04; counts and direction note updated.
 - 2026-12-30: §3: Alfin's 2025 files compared with the raw data (northing source, downtime proxy, `Curtailed` rule).
 - 2026-12-30: Step 2: basic filter script for 2023–2025 added, Alfin's 2025 files no longer used; §3: odd timestamps, 2023 data on disk.
+- 2026-12-30: All analysis scripts switched to the filtered 2023–2025 data (`pywes.filtered_scada`); `select_pair_directions_2025.py` renamed to `select_pair_directions_2023_2025.py`; new pair counts in Step 3.

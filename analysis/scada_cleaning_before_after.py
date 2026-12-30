@@ -1,38 +1,42 @@
 # -*- coding: utf-8 -*-
-"""SCADA cleaning 2024-2025: before vs after comparison plots.
+"""SCADA filtering 2023-2025: before vs after comparison plots.
 
 Steps (run cell by cell in Spyder, or the whole file):
-  1. Settings, plot style, load the flags table
+  1. Settings, plot style, load the raw data and mark what each filter removes
   2. Power curve before vs after (all turbines or one turbine)
-  3. What each filter group removed (small multiples on the power curve)
-  4. Rows removed per cleaning step (bar chart)
+  3. What each filter removed (small multiples on the power curve)
+  4. Rows removed per filter (bar chart)
   5. Records per month before vs after (line chart)
   6. Share of records kept per turbine and month (heatmap)
 
-Input : data/processed/scada_flags_2024_2025.parquet
-        (written by scripts/clean_scada_2024_2025.py - run that first)
-Output: results/figures/draft/cleaning/*.png
+Input : data/raw/2023, 2024, 2025, read with the functions and thresholds of
+        scripts/filter_scada_2023_2025.py (takes about a minute)
+Output: results/figures/draft/cleaning/*_2023_2025.png
 
-"Before" = all unique 10-min records of 2024-2025 that belong to a known
-turbine, i.e. what is left after the structural steps 1-4 (timestamp
-alignment, temporal window, duplicates, unknown turbine). Those steps only
-remove records that are not part of the period, so they are not "cleaning"
-in the physical sense. "After" = records with keep == True.
+"Before" = all unique 10-min records of 2023-2025. "After" = records that pass the
+three filters (missing signal, power < 25 kW, downtime > 0 s), i.e. the records in
+data/processed/HillOfTowie_<year>_filtered_SCADA/. Reduced setpoint and exclusion
+periods are NOT removed here; the analysis scripts do that (pywes.filtered_scada).
 Records with missing wind speed or power cannot be drawn on the power curve;
 they are still counted in the bar chart (cell 4).
 """
 
 # %% 1. Settings, plot style, load data ------------------------------------------
+import sys
+
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
 import matplotlib.dates as mdates
 from matplotlib.colors import LinearSegmentedColormap
 
-from pywes.paths import PROCESSED_DIR, FIGURES_DIR
+from pywes.filtered_scada import PERIOD_TAG
+from pywes.paths import FIGURES_DIR, ROOT_DIR
+
+sys.path.append(str(ROOT_DIR / "scripts"))      # reuse the filter script, so both always agree
+from filter_scada_2023_2025 import MAX_DOWNTIME_S, MIN_POWER_KW, SIGNALS, YEARS, load_raw
 
 # --- settings you may change ------------------------------------------------------
-FLAGS_FILE = PROCESSED_DIR / "scada_flags_2024_2025.parquet"
 TURBINE = None             # e.g. "T01" for one turbine; None = all 21 turbines
 MAX_POINTS = 300_000       # random sample per scatter panel (keeps plots fast)
 WS_BIN = 0.5               # [m/s] bin width of the median power curve
@@ -59,18 +63,9 @@ plt.rcParams.update({
     "legend.frameon": False,
 })
 
-# Filter steps grouped by what they catch (names = 'removed_by' values).
-STRUCTURAL = ["timestamp_alignment", "temporal_window", "duplicates", "unknown_turbine"]
-GROUPS = {
-    "Data quality": ["missing_signals", "physical_range", "frozen_sensor"],
-    "Downtime, errors & alarms": ["downtime", "turbine_error", "stopping_alarm",
-                                  "icing_alarm", "cable_unwind"],
-    "Idling & high pitch": ["idling", "high_pitch"],
-    "Curtailment & derating": ["power_setpoint_reduced", "low_power_high_wind", "flat_power"],
-    "Optional filters": ["yaw_unsteady"],
-    "Exclusion periods": ["res_curtailment", "tuneup_deployment", "dynamic_yaw",
-                          "res_other", "manual_exclusion"],
-}
+# Filters in the order of the filter script (names = 'removed_by' values)
+STEPS = ["missing signal", "power below 25 kW", "downtime"]
+GROUPS = {"Power < 25 kW": ["power below 25 kW"], "Downtime > 0 s": ["downtime"]}
 
 
 def save(fig, name):
@@ -94,24 +89,22 @@ def median_curve(df, ws_bin=WS_BIN, min_n=MIN_N_BIN):
     return g.index.astype(float), g["median"].to_numpy()
 
 
-def step_order(columns):
-    """Filter names in pipeline order, from the 'flag_NN_<name>' columns."""
-    flags = sorted(c for c in columns if c.startswith("flag_"))
-    return [c.split("_", 2)[2] for c in flags]
-
-
 # --- load ----------------------------------------------------------------------------
-cols = ["time_start", "TurbineName", "ws", "power", "removed_by", "keep"]
-flags = pd.read_parquet(FLAGS_FILE)
-STEPS = step_order(flags.columns)
-df = flags[cols].copy()
-df["removed_by"] = df["removed_by"].astype("object")
+print("Loading the raw data ...")
+raw = load_raw()
+raw = raw[raw["start"].dt.year.isin(YEARS)]
+df = pd.DataFrame({"time_start": raw["start"], "TurbineName": raw["turbine"],
+                   "ws": raw["Wind speed(m/s)"], "power": raw["Power(kW)"]})
+df["removed_by"] = np.select(                  # first filter that removes the record
+    [raw[SIGNALS].isna().any(axis=1), raw["Power(kW)"] < MIN_POWER_KW,
+     raw["Downtime in interval[s of 600]"] > MAX_DOWNTIME_S], STEPS, default="")
+df["keep"] = df["removed_by"] == ""
 if TURBINE is not None:
     df = df[df["TurbineName"] == TURBINE]
 label = f"turbine {TURBINE}" if TURBINE else "all turbines"
-tag = f"_{TURBINE}" if TURBINE else ""
+tag = f"_{PERIOD_TAG}_{TURBINE}" if TURBINE else f"_{PERIOD_TAG}"
 
-before = df[~df["removed_by"].isin(STRUCTURAL)]
+before = df
 after = before[before["keep"]]
 period = (f"{before['time_start'].min():%Y-%m-%d} to "
           f"{before['time_start'].max():%Y-%m-%d}")
@@ -143,7 +136,7 @@ fig.tight_layout()
 save(fig, f"00_power_curve_before_after{tag}")
 
 
-# %% 3. What each filter group removed (small multiples) ---------------------------------
+# %% 3. What each filter removed (small multiples) ---------------------------------
 present = {g: s for g, s in GROUPS.items() if before["removed_by"].isin(s).any()}
 ncol = 2
 nrow = int(np.ceil(len(present) / ncol))
@@ -156,7 +149,7 @@ for ax, (group, steps) in zip(axes.flat, present.items()):
     ax.scatter(bg["ws"], bg["power"], s=1.0, color=BACKGROUND_COLOR, alpha=0.5,
                linewidths=0, rasterized=True, label="kept")
     ax.scatter(pts["ws"], pts["power"], s=1.5, color=REMOVED_COLOR, alpha=0.35,
-               linewidths=0, rasterized=True, label="removed by this group")
+               linewidths=0, rasterized=True, label="removed by this filter")
     pct = 100 * len(removed) / len(before)
     ax.set_title(f"{group}: {len(removed):,d} removed ({pct:.1f} %)", loc="left")
     names = ", ".join(s for s in steps if (removed["removed_by"] == s).any())
@@ -172,17 +165,17 @@ axes[0, 0].set_xlim(0, 25)
 axes[0, 0].set_ylim(-100, 2600)
 handles = [plt.Line2D([], [], marker="o", linestyle="", color=c, markersize=5)
            for c in (BACKGROUND_COLOR, REMOVED_COLOR)]
-fig.legend(handles, ["kept (background)", "removed by this group"], loc="upper right",
+fig.legend(handles, ["kept (background)", "removed by this filter"], loc="upper right",
            ncol=2, bbox_to_anchor=(0.99, 1.0))
-fig.suptitle(f"Records removed by each filter group - {label}, {period}",
+fig.suptitle(f"Records removed by each filter - {label}, {period}",
              x=0.01, ha="left", fontsize=10)
 fig.tight_layout(rect=(0, 0, 1, 0.97))
 save(fig, f"01_removed_by_group{tag}")
 
 
-# %% 4. Rows removed per cleaning step ------------------------------------------------------
+# %% 4. Rows removed per filter ------------------------------------------------------
 counts = before["removed_by"].value_counts()
-steps = [s for s in STEPS if s not in STRUCTURAL]
+steps = STEPS
 n_removed = np.array([counts.get(s, 0) for s in steps])
 pct = 100 * n_removed / len(before)
 
@@ -196,7 +189,7 @@ ax.set_yticks(y, steps)
 ax.set_xlim(0, pct.max() * 1.25 if pct.max() > 0 else 1)
 ax.set_xlabel("Records removed [% of records before cleaning]")
 ax.grid(axis="y", visible=False)
-ax.set_title(f"Records removed per cleaning step (in pipeline order) - {label}\n"
+ax.set_title(f"Records removed per filter (in filter order) - {label}\n"
              f"before {len(before):,d}  ->  after {len(after):,d} "
              f"({100 * len(after) / len(before):.1f} % kept)", loc="left")
 fig.tight_layout()
@@ -265,10 +258,11 @@ if TURBINE is None:
     ax.set_title("Share of each month kept after cleaning, per turbine\n"
                  "(missing raw records count as not kept)", loc="left")
     fig.tight_layout()
-    save(fig, "04_kept_share_turbine_month")
+    save(fig, f"04_kept_share_turbine_month{tag}")
 
     # table view for the paper / for checking single cells
-    kept_full.round(1).to_csv(FIG_DIR / "04_kept_share_turbine_month.csv")
-    print(f"saved {FIG_DIR / '04_kept_share_turbine_month.csv'}")
+    csv_path = FIG_DIR / f"04_kept_share_turbine_month{tag}.csv"
+    kept_full.round(1).to_csv(csv_path)
+    print(f"saved {csv_path}")
 
 plt.show()

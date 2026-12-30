@@ -10,8 +10,8 @@ Runs no FLORIS. It reads
     (run run_pair_jensen_jimenez.py, run_pair_turboparkgauss.py and
     run_pair_gauss_gch.py first, all with the same MODE);
   * the measured records of each pair, for the "SCADA (real)" curve:
-        data/processed/pairs_2025/pair_<A>_<B>_<dir>deg_pm<tol>.csv
-    (made by scripts/select_pair_directions_2025.py).
+        data/processed/pairs_2023_2025/pair_<A>_<B>_<dir>deg_pm<tol>.csv
+    (made by scripts/select_pair_directions_2023_2025.py).
 
 Power loss in this figure = 1 - P_B / P_A, for models and SCADA alike.
   * Models: in the flat two-turbine model A gets the free stream, so P_A equals
@@ -24,15 +24,15 @@ Power loss in this figure = 1 - P_B / P_A, for models and SCADA alike.
     P_B / P_A, so the SCADA loss need not be 0 outside the wake (it can be
     negative); the models assume identical turbines on flat ground.
 
-SCADA records used (same filters as analysis/pair_selection.py, Step 3):
-  1. downtime = 0 s for A and B
-  2. power setpoint >= 2300 kW for A and B (no reduced setpoint)
-  3. power > 0 kW for A and B (no idling)
-  4. not in an exclusion period (RES curtailment days, Dynamic Yaw tests)
-  5. |nacelle_A - nacelle_B| <= 20 deg (both turbines face the same way)
-  6. |ws_A - WS| <= WS_TOL (upstream nacelle anemometer, not corrected to free stream)
-  7. power_A > 50 kW (avoids dividing by ~0)
-  Direction = A's nacelle position (northing corrected), as in pairs_2025.
+SCADA records used: 2023-2025, power >= 25 kW and downtime = 0 s for A and B
+(scripts/filter_scada_2023_2025.py), then the same filters as analysis/pair_selection.py:
+  1. power setpoint >= 2300 kW for A and B (no reduced setpoint)
+  2. not in an exclusion period (RES curtailment, AeroUp rollout, TuneUp works,
+     Dynamic Yaw; see pywes.filtered_scada)
+  3. |nacelle_A - nacelle_B| <= 20 deg (both turbines face the same way)
+  4. |ws_A - WS| <= WS_TOL (upstream nacelle anemometer, not corrected to free stream)
+  5. power_A > 50 kW (avoids dividing by ~0)
+  Direction = A's nacelle position (northing corrected), as in pairs_2023_2025.
   Bins with fewer than MIN_N records are not drawn.
 With MODE = "scada" the model curves use exactly the same records and bins.
 
@@ -40,12 +40,12 @@ Wind speeds: one figure per pair and per wind speed in WS_LIST. The model at
 WS (sweep: exactly WS; scada: the same records as SCADA) is compared with the
 SCADA records with |ws_A - WS| <= WS_TOL. Where no direction bin has MIN_N
 records, the figure says so and has no SCADA curve (few records at high wind:
-see data/processed/floris_pairs/compare_models_scada_counts_<mode>.csv).
+see data/processed/floris_pairs/compare_models_scada_counts_<mode>_2023_2025.csv).
 Above rated wind (about 13 m/s) both turbines often run at 2300 kW, so the
 loss falls towards 0.
 
-Output: results/figures/draft/floris_pairs/compare_models_<mode>_ws<WS>_<A>_<B>.png
-        data/processed/floris_pairs/compare_models_scada_counts_<mode>.csv
+Output: results/figures/draft/floris_pairs/compare_models_<mode>_2023_2025_ws<WS>_<A>_<B>.png
+        data/processed/floris_pairs/compare_models_scada_counts_<mode>_2023_2025.csv
 
 Run from the repository root:
     python analysis/FLORIS/pair_models/compare_wake_models.py
@@ -57,6 +57,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
+from pywes.filtered_scada import PERIOD_TAG, RATED_KW, in_exclusion_period
 from pywes.floris_pairs import FIGURE_DIR, OUT_DIR, PAIR_DATA_DIR, PAIRS
 from pywes.pairs import angle_diff
 
@@ -71,19 +72,13 @@ SAVE = True             # save each figure as PNG
 
 SHOW_SCADA = True       # add the measured "SCADA (real)" curve
 BIN_DEG = 2.0           # direction bin width for SCADA (and scada-mode models) [deg]
-MIN_N = 20              # min records per bin (as analysis/pair_selection.py)
+MIN_N = 5              # min records per bin (as analysis/pair_selection.py)
 N_BOOT = 500            # bootstrap samples for the 95 % interval
 SEED = 1
 
 # SCADA filters (as analysis/pair_selection.py)
-RATED_KW = 2300.0       # normal power setpoint [kW]
 SAME_DIR_TOL = 20.0     # max |nacelle_A - nacelle_B| [deg]
 P_A_MIN_KW = 50.0       # min upstream power [kW]
-# Period START, UTC, end excluded (RES HOT_DY_exclusion_periods.yaml, ROADMAP section 3);
-# the Timestamp in pairs_2025 is the START of the 10-min period.
-EXCLUDE = [("2025-05-26 00:00", "2025-05-27 00:00"),      # RES curtailment
-           ("2025-06-03 00:00", "2025-06-05 00:00"),      # RES curtailment
-           ("2025-10-28 13:00", "2026-01-01 00:00")]      # Dynamic Yaw tests
 
 
 # %% Functions
@@ -91,16 +86,11 @@ def scada_records(turb_a: str, turb_b: str, wd_c: float, tol: float, ws: float) 
     """Measured records of the pair that pass the filters above, with the removals printed."""
     path = PAIR_DATA_DIR / f"pair_{turb_a}_{turb_b}_{wd_c:.0f}deg_pm{tol:.0f}.csv"
     if not path.exists():
-        raise FileNotFoundError(f"{path} not found: run scripts/select_pair_directions_2025.py first.")
+        raise FileNotFoundError(f"{path} not found: run scripts/select_pair_directions_2023_2025.py first.")
     d = pd.read_csv(path, parse_dates=["Timestamp"])
-    excluded = np.zeros(len(d), dtype=bool)
-    for start, end in EXCLUDE:
-        excluded |= ((d["Timestamp"] >= start) & (d["Timestamp"] < end)).to_numpy()
     steps = [
-        ("downtime = 0 s (A and B)", (d["downtime_s_A"] == 0) & (d["downtime_s_B"] == 0)),
         (f"setpoint >= {RATED_KW:g} kW (A and B)", (d["setpoint_A"] >= RATED_KW) & (d["setpoint_B"] >= RATED_KW)),
-        ("power > 0 kW (A and B)", (d["power_A"] > 0) & (d["power_B"] > 0)),
-        ("not in an exclusion period", ~excluded),
+        ("not in an exclusion period", ~in_exclusion_period(d["Timestamp"])),
         (f"|nacelle_A - nacelle_B| <= {SAME_DIR_TOL:g} deg",
          angle_diff(d["nacelle_pos_A"], d["nacelle_pos_B"]).abs() <= SAME_DIR_TOL),
         (f"ws_A in {ws:g} +/- {WS_TOL:g} m/s", (d["ws_A"] - ws).abs() <= WS_TOL),
@@ -245,7 +235,7 @@ for ws in WS_LIST:
 
         if SAVE:
             FIGURE_DIR.mkdir(parents=True, exist_ok=True)
-            path = FIGURE_DIR / f"compare_models_{MODE}_ws{ws:g}_{a}_{b}.png"
+            path = FIGURE_DIR / f"compare_models_{MODE}_{PERIOD_TAG}_ws{ws:g}_{a}_{b}.png"
             fig.savefig(path, dpi=150)
             print(f"  saved figure -> {path}")
         figs[(pair, ws)] = fig
@@ -255,6 +245,6 @@ if counts:
     counts = pd.DataFrame(counts)
     print("\n" + counts.to_string(index=False))
     if SAVE:
-        counts_path = OUT_DIR / f"compare_models_scada_counts_{MODE}.csv"
+        counts_path = OUT_DIR / f"compare_models_scada_counts_{MODE}_{PERIOD_TAG}.csv"
         counts.to_csv(counts_path, index=False)
         print(f"saved -> {counts_path}")

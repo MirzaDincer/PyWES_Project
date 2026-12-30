@@ -1,18 +1,20 @@
-"""Step 3: find isolated turbine pairs and count the usable 2025 records per pair.
+"""Step 3: find isolated turbine pairs and count the usable 2023-2025 records per pair.
 
-Input : data/processed/HillOfTowie_2025_cleaned_SCADA/TXX_2025_cleaned_SCADA.csv
+Input : data/processed/HillOfTowie_<year>_filtered_SCADA/  (2023, 2024, 2025)
+        made by scripts/filter_scada_2023_2025.py: power >= 25 kW, downtime = 0 s
         data/processed/turbine_layout_utm.csv
 Output: results/figures/draft/pair_selection/
-            pair_availability_2025.csv   one row per isolated pair (<= MAX_PAIR_D)
-            pair_power_ratio_2025.png    P_B / P_A against wind direction
+            pair_availability_2023_2025.csv   one row per isolated pair (<= MAX_PAIR_D)
+            pair_power_ratio_2023_2025.png    P_B / P_A against wind direction
 
 Notes on the input files
-- "Timestamp" is the START of the 10-min period (UTC). The raw SCADA and
-  scada_clean_core_2024_2025.nc use the END: add 10 min before joining them.
-- The files still hold downtime, idling, reduced-setpoint and Dynamic Yaw
-  records. They are removed here.
-- The "Curtailed" column is NOT used: it is True for normal operation above
-  about 12.2 m/s and False for most records with a reduced power setpoint.
+- "Timestamp" is the START of the 10-min period (UTC). The raw SCADA uses the END:
+  add 10 min before joining them.
+- The files still hold records with a reduced power setpoint and records in an
+  exclusion period (RES curtailment, AeroUp rollout, TuneUp works, Dynamic Yaw; see
+  pywes.filtered_scada). They are removed here.
+- T03 and T06 got the pitch TuneUp on 2024-03-14, T07 and T10 did not. The power
+  ratios of these pairs mix data from before and after it.
 """
 
 # %% Imports and settings
@@ -20,15 +22,14 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
+from pywes.filtered_scada import PERIOD_TAG, RATED_KW, in_exclusion_period, load_turbine
 from pywes.pairs import angle_diff, pair_geometry
 from pywes.paths import FIGURES_DIR, PROCESSED_DIR
 
-SCADA_DIR = PROCESSED_DIR / "HillOfTowie_2025_cleaned_SCADA"
 LAYOUT_CSV = PROCESSED_DIR / "turbine_layout_utm.csv"
 OUT_DIR = FIGURES_DIR / "draft" / "pair_selection"
 
 ROTOR_D = 82.0             # [m]
-RATED_KW = 2300            # normal power setpoint [kW]
 MAX_PAIR_D = 8.0           # longest pair spacing [D]
 MAX_WAKE_D = 20.0          # wakes older than this are ignored (IEC 61400-12-1) [D]
 DIR_TOL = 10.0             # direction window around the alignment [deg]
@@ -36,11 +37,6 @@ SAME_DIR_TOL = 20.0        # max |nacelle_A - nacelle_B| [deg]
 WS_COUNT = (4.0, 12.0)     # wind speed range for the counts [m/s]
 WS_RATIO = (5.0, 11.0)     # wind speed range for the power ratio [m/s]
 MIN_N = 20                 # min records per direction bin in the plot
-
-# Period START, UTC, end excluded (RES HOT_DY_exclusion_periods.yaml, ROADMAP section 3)
-EXCLUDE = [("2025-05-26 00:00", "2025-05-27 00:00"),      # RES curtailment
-           ("2025-06-03 00:00", "2025-06-05 00:00"),      # RES curtailment
-           ("2025-10-28 13:00", "2026-01-01 00:00")]      # Dynamic Yaw tests
 
 SEASON = {12: "winter", 1: "winter", 2: "winter", 3: "spring", 4: "spring", 5: "spring",
           6: "summer", 7: "summer", 8: "summer", 9: "fall", 10: "fall", 11: "fall"}
@@ -56,22 +52,14 @@ turbines = list(layout["Turbine Name"])
 
 frames = []
 for t in turbines:
-    d = pd.read_csv(SCADA_DIR / f"{t}_2025_cleaned_SCADA.csv")
-    d.columns = ["time", "power", "ws", "nacelle", "setpoint", "downtime", "curtailed_flag"]
-    d["time"] = pd.to_datetime(d["time"], format="%d-%m-%Y %H:%M")
+    d = load_turbine(t).rename(columns={"nacelle_pos": "nacelle"}).rename_axis("time").reset_index()
     frames.append(d.assign(turbine=t))
 scada = pd.concat(frames, ignore_index=True)
 
-excluded = np.zeros(len(scada), bool)
-for start, end in EXCLUDE:
-    excluded |= ((scada["time"] >= start) & (scada["time"] < end)).to_numpy()
-
 keep = np.ones(len(scada), bool)
 print(f"{'records in the files':42s} {len(scada):9d}")
-for name, mask in [("downtime = 0 s", scada["downtime"] == 0),
-                   (f"power setpoint >= {RATED_KW} kW", scada["setpoint"] >= RATED_KW),
-                   ("power > 0 kW", scada["power"] > 0),
-                   ("not in an exclusion period", ~excluded)]:
+for name, mask in [(f"power setpoint >= {RATED_KW:g} kW", scada["setpoint"] >= RATED_KW),
+                   ("not in an exclusion period", ~in_exclusion_period(scada["time"]))]:
     before = keep.sum()
     keep &= np.asarray(mask)
     print(f"{name:42s} {keep.sum():9d}  (removed {before - keep.sum()})")
@@ -140,7 +128,7 @@ for a in turbines:
                      "n_hour_min": int(hour.min()), "n_hour_max": int(hour.max())})
 table = pd.DataFrame(rows).sort_values("n_aligned", ascending=False)
 OUT_DIR.mkdir(parents=True, exist_ok=True)
-table.to_csv(OUT_DIR / "pair_availability_2025.csv", index=False)
+table.to_csv(OUT_DIR / f"pair_availability_{PERIOD_TAG}.csv", index=False)
 print(table.to_string(index=False))
 
 
@@ -183,4 +171,4 @@ for ax, (a, b, note, colour) in zip(axes.flat, PLOT_PAIRS):
     ax.set_axisbelow(True)
 fig.supxlabel("Wind direction from the nacelle position of A (deg, true north)", fontsize=11)
 fig.supylabel("Power ratio B / A", fontsize=11)
-fig.savefig(OUT_DIR / "pair_power_ratio_2025.png", dpi=200)
+fig.savefig(OUT_DIR / f"pair_power_ratio_{PERIOD_TAG}.png", dpi=200)

@@ -40,7 +40,7 @@ VIZ_WD = {            # wind direction for each pair's top-down view [deg]
 }
 
 MODE = "sweep"        # "sweep": direction x wind-speed grid in each pair's window
-                      # "scada": inflow from data/processed/pairs_2025 (ws_A, wd_pair)
+                      # "scada": inflow from data/processed/pairs_2023_2025 (ws_A, wd_pair)
 WIND_SPEEDS = np.union1d(np.arange(4.0, 24.0 + 0.5, 1.0), [PLOT_WS])
                       # sweep wind speeds [m/s]: 4-24 m/s in 1 m/s steps, plus PLOT_WS
                       # (covers compare_wake_models.py WS_LIST: 8, 12, 16, 20, 24 m/s)
