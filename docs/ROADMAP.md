@@ -15,7 +15,7 @@
 > - Update the "Last updated" date and add one line to the change log (§11).
 > - Tell Mirza in one line what was changed.
 >
-> Last updated: 2026-12-30 (Alfin's 2025 files compared with the raw data).
+> Last updated: 2026-12-30 (own filter script for 2023–2025; Alfin's 2025 files no longer used).
 
 ---
 
@@ -90,6 +90,11 @@ Rules already in the pipeline:
 - Outputs: raw-schema CSVs, flags Parquet, CF NetCDF; before/after plots in
   `analysis/scada_cleaning_before_after.py`.
 - Report every filter with the number of removed samples.
+
+Basic filter script (Mirza, 2026-12-30): `scripts/filter_scada_2023_2025.py` → `data/processed/HillOfTowie_<year>_filtered_SCADA/`,
+same columns as Alfin's 2025 files (which are **no longer used**). Filters: missing signals, power < 25 kW, downtime > 0 s.
+Kept: 775,434 of 1,098,543 (2023), 822,929 of 1,102,942 (2024), 788,256 of 1,059,467 (2025); per turbine in `filter_report_2023_2025.csv`.
+Not filtered: reduced setpoint, RES curtailment, Dynamic Yaw, AeroUp rollout. `Curtailed` there = setpoint < 2300 kW.
 
 TBD:
 - Power-curve outlier / icing-like outlier filter: keep "not applied" or add?
@@ -217,6 +222,7 @@ TBD:
 | `ShutdownDuration.csv` | Columns `TimeStamp_StartFormat`, `TurbineName`, `ShutdownDuration` (s per 10 min). Timestamp = **start** of period. Ends 2024-09-01 00:00 | file check, 2026-11-13 |
 | Downtime proxy | `600 s − wtc_ScReToOp_timeon` equals `ShutdownDuration` in 99.1 % of 734,754 rows (Jan–Aug 2024) | own check, 2026-11-15 |
 | Raw file overlap | Monthly files hold month-start 00:00 **and** next month-start 00:00 → duplicate keys across files | file heads, 2026-11-15 |
+| Odd timestamps | `tblSCTurbine_2024_07` (18 rows) and `tblSCTurFlag_2025_12` (5 rows) write midnight without the time (`2024-08-01`) → parse the time before joining tables | file scan 2023–2025, 2026-12-30 |
 | Sep 2025 gap | `tblSCTurbine_2025_09`: 50,506 of 90,720 expected records (55.7 %) | test run, 2026-11-15 |
 | T16/T17 setpoint | T16 runs mostly at `wtc_PowerRef_endvalue` 1993 or 2116 kW; T16 + T17 cause ~77 % of `power_setpoint_reduced` removals. Cause unknown | test run, 2026-11-16 |
 | T16/T17 setpoint depends on direction | 2025: T16 below 2300 kW in 69–89 % of records with nacelle at 200–250°, but ≤ 9 % at 255–295°; T17 67–83 % at 200–245°. Cause not documented | own check, 2026-12-28 |
@@ -239,7 +245,7 @@ TBD:
 | 2021-09-23 – 2023-05-26 | avoid for power | AeroUp rollout; RES curtailment 2022-09-03 – 2023-02-12 |
 | 2023-05-27 – 2024-03-13 | usable | Post-AeroUp, pre-TuneUp; remove RES curtailment days in 2023 and T11 northing change 2023-12-06 |
 
-Data on disk (`data/raw/`): SCADA **2024-01 – 2026-04**, ERA5 2024-01 – 2026-04,
+Data on disk (`data/raw/`): SCADA **2023-01 – 2026-04** (2023 added, seen 2026-12-30), ERA5 2024-01 – 2026-04,
 LiDAR 2428 + 5060, ShutdownDuration.
 
 ---
@@ -371,3 +377,4 @@ ERA5 stability (`src/pywes/stability.py`, `scripts/download_era5.py`,
 - 2026-12-28: Step 3 pairs selected (T11 → T14, T03 → T04, T06 → T10); record counts with 2024 added.
 - 2026-12-28: Step 3 pair corrected by Mirza: T03 → T07 instead of T03 → T04; counts and direction note updated.
 - 2026-12-30: §3: Alfin's 2025 files compared with the raw data (northing source, downtime proxy, `Curtailed` rule).
+- 2026-12-30: Step 2: basic filter script for 2023–2025 added, Alfin's 2025 files no longer used; §3: odd timestamps, 2023 data on disk.
