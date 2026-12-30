@@ -62,7 +62,7 @@ from pywes.floris_pairs import FIGURE_DIR, OUT_DIR, PAIR_DATA_DIR, PAIRS
 from pywes.pairs import angle_diff
 
 PAIRS_TO_PLOT = "all"   # "all", or a list such as ["T11-T14"]
-WS_LIST = [6.0, 8.0, 10.0, 12.0, 14.0]   # wind speeds [m/s], one figure each;
+WS_LIST = [8.0, 10.0, 12.0, 14.0, 16.0]   # wind speeds [m/s], one figure each;
                                           # in sweep mode each must be in the scripts' WIND_SPEEDS
 WS_TOL = 1.0            # SCADA records (and scada-mode model rows) with |ws_A - WS| <= WS_TOL [m/s]
 MODE = "sweep"          # same MODE as when the three scripts were run: "sweep" or "scada"

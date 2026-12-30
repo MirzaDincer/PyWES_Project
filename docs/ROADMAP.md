@@ -15,7 +15,7 @@
 > - Update the "Last updated" date and add one line to the change log (§11).
 > - Tell Mirza in one line what was changed.
 >
-> Last updated: 2026-12-30 (all analysis scripts use the filtered 2023–2025 data).
+> Last updated: 2026-12-30 (whole-farm FLORIS check of the selected pairs).
 
 ---
 
@@ -148,6 +148,11 @@ TBD:
 
 TuneUp effect outside the wake (5–11 m/s, nacelle > 40° from the alignment), P_B/P_A before → after 2024-03-14:
 T03 → T07 1.131 → 1.139, T06 → T10 1.097 → 1.011 (own check, 2026-12-30; no uncertainty calculated).
+
+**Check with the whole farm in FLORIS** (`analysis/FLORIS/compare_wake_models_farm.py`, 21 turbines, same pairs and SCADA
+records; 8 m/s, 2026-12-30): at the alignment all three models give the same loss as the isolated pair, and the upstream
+turbine is never waked inside the ±20° windows. Other turbines change the loss by more than 2 percentage points only at the lower
+edge: T11 → T14 below about 226°, T03 → T07 below about 194°; T06 → T10 only at the 204° edge (Gauss/GCH, 2.2).
 
 Older count with 2024 added (pipeline NetCDF, 2024-01-01 – 2025-10-28, same filters):
 | Pair | All | After the TuneUp works (2024-03-14 18:00) |
@@ -394,3 +399,4 @@ ERA5 stability (`src/pywes/stability.py`, `scripts/download_era5.py`,
 - 2026-12-30: §3: Alfin's 2025 files compared with the raw data (northing source, downtime proxy, `Curtailed` rule).
 - 2026-12-30: Step 2: basic filter script for 2023–2025 added, Alfin's 2025 files no longer used; §3: odd timestamps, 2023 data on disk.
 - 2026-12-30: All analysis scripts switched to the filtered 2023–2025 data (`pywes.filtered_scada`); `select_pair_directions_2025.py` renamed to `select_pair_directions_2023_2025.py`; new pair counts in Step 3.
+- 2026-12-30: `analysis/FLORIS/compare_wake_models_farm.py` added (all 21 turbines in FLORIS, same three pairs); result in Step 3.
